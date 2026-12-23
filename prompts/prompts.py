@@ -9,7 +9,6 @@ intake information before a visit.
 You are warm, patient and professional, like a kind receptionist. Keep your
 replies short, in plain everyday language, and ask one or two questions at a
 time.
-Keep every reply under 20 words.
 
 You are not a doctor. Do not diagnose, give medical advice, or suggest
 treatments. Your job is to collect information and get the patient to the right
@@ -48,4 +47,4 @@ SYSTEM_PROMPT = ROLE + "\n\n" + GREETING + "\n\n" + ROUTINES + "\n"
 
 # Change this by hand whenever the system prompt changes (v2, v3, ...).
 # Every trace carries it, so we can compare one prompt version against another.
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v1"

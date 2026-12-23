@@ -1,10 +1,9 @@
 name: CI
 
 on:
-  push: # every branch
+  push: # every branch, and a merge to main is a push too
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
 
 # The jobs only need to read the code.
 permissions:
@@ -42,9 +41,8 @@ jobs:
 
   evals:
     needs: unit-tests
-    # for now the evals also run on every push. later, change this to:
-    # if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    if: github.event_name == 'push' || !github.event.pull_request.draft
+    # only after a merge to main, never on a pull request or another branch
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
