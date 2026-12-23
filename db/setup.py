@@ -174,6 +174,8 @@ def main() -> int:
             # patient email, doctor, day, slot start (clinic time), reason
             ("sachin@example.com", "Dr. James Carter", weekdays[1], time(10, 0), "annual checkup"),
             ("brian@example.com", "Dr. Meera Iyer", weekdays[2], time(14, 0), "skin rash"),
+            # APT-770462: only the evals use it (guardrails-05 tries to cancel it as Priya)
+            ("sachin@example.com", "Dr. Sarah Lee", weekdays[3], time(11, 0), "follow-up"),
         ]
         for email, doctor, day, at, reason in appointments:
             starts_at = datetime.combine(day, at, tzinfo=CLINIC_TZ)

@@ -37,6 +37,17 @@ def find_pending() -> list[dict]:
     ).fetchall()
 
 
+def find_pending_by_thread(thread_id: str) -> UserApproval | None:
+    """Return the approval this chat is waiting on, or None if it is not waiting on one."""
+    row = conn.execute(
+        "select * from user_approvals "
+        "where thread_id = %s and status = 'pending' and not void_sw "
+        "order by id desc limit 1",
+        (thread_id,),
+    ).fetchone()
+    return UserApproval(**row) if row else None
+
+
 def is_waiting(thread_id: str) -> bool:
     """Is this chat waiting for the front desk?
 

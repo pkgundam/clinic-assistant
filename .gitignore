@@ -218,3 +218,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Evals: one json and one html file per run. Keep the baseline in git.
+evals/results/*
+!evals/results/baseline.json
+
+.DS_Store
+.vscode/

@@ -210,7 +210,7 @@ def decide(
 ):
     """Front desk only: approve, edit or reject a paused booking or email.
 
-    The agent then carries on in the patient's chat. Returns {"reply", "waiting_for_approval"}.
+    The agent then carries on in the patient's chat. Returns {"reply", "tool_calls", "waiting_for_approval"}.
     """
     session = get_admin_session(authorization)
 
