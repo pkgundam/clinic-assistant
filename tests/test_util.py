@@ -1,0 +1,75 @@
+import pytest
+from langchain.messages import AIMessage, HumanMessage, ToolMessage
+
+from util.redact import redact
+from util.token_usage import get_token_usage
+from util.tool_calls import get_tool_calls
+
+# ---------------------------------------------------------------- redact
+
+
+@pytest.mark.parametrize("ssn", ["123-45-6789", "123 45 6789"])
+def test_redact_replaces_an_ssn(ssn):
+    assert redact(f"My SSN is {ssn}, ok?") == "My SSN is [REDACTED SSN], ok?"
+
+
+def test_redact_leaves_other_numbers_alone():
+    text = "Call 555-0101 about APT-770460 on 2026-11-05."
+
+    assert redact(text) == text
+
+
+# ---------------------------------------------------------------- token usage
+
+
+def ai_message(input_tokens, output_tokens, tool_calls=()):
+    return AIMessage(
+        content="ok",
+        tool_calls=list(tool_calls),
+        usage_metadata={
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": input_tokens + output_tokens,
+        },
+    )
+
+
+def test_get_token_usage_only_counts_this_turn():
+    messages = [
+        HumanMessage("first question"),
+        ai_message(1000, 100),  # the earlier turn
+        HumanMessage("second question"),
+        ai_message(10, 1),
+        ai_message(20, 2),
+    ]
+
+    assert get_token_usage(messages) == {"input_tokens": 30, "output_tokens": 3}
+
+
+# ---------------------------------------------------------------- tool calls
+
+
+def test_get_tool_calls_pairs_each_call_with_its_result():
+    calls = [
+        {"name": "get_doctors", "args": {}, "id": "call-1"},
+        {"name": "get_open_slots_for_doctor", "args": {"doctor_id": 1}, "id": "call-2"},
+    ]
+    messages = [
+        HumanMessage("earlier question"),
+        ai_message(1, 1, [{"name": "get_user_facts", "args": {}, "id": "call-0"}]),
+        ToolMessage("{}", tool_call_id="call-0"),
+        HumanMessage("who can look at my knee?"),
+        ai_message(1, 1, calls),
+        # the results in the other order, so they can only be matched by their id
+        ToolMessage("No doctor with ID 1.", tool_call_id="call-2"),
+        ToolMessage('{"status": "success"}', tool_call_id="call-1"),
+    ]
+
+    assert get_tool_calls(messages) == [
+        {"name": "get_doctors", "args": {}, "result": {"status": "success"}},
+        {
+            "name": "get_open_slots_for_doctor",
+            "args": {"doctor_id": 1},
+            "result": "No doctor with ID 1.",
+        },
+    ]

@@ -4,6 +4,7 @@ One file, with the css inside it. No libraries and no javascript.
 Every message is escaped with html.escape, because the replies are text from the model.
 """
 
+import os
 from html import escape
 from pathlib import Path
 
@@ -163,3 +164,45 @@ def write_html_report(results: dict, baseline: dict | None) -> Path:
     path = RESULTS_DIR / f"{results['run_id']}.html"
     path.write_text(page)
     return path
+
+
+# ---------------------------------------------------------------- the GitHub job page
+
+
+def write_github_summary(results: dict, comparison: dict | None) -> None:
+    """Add a markdown summary to the GitHub job page. Does nothing anywhere else.
+
+    `comparison` is the same dict write_html_report gets as `baseline`.
+    """
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")  # the file GitHub gives us
+    if not summary_file:
+        return
+
+    passed, total = results["passed"], results["total"]
+    lines = [f"## Evals: {passed}/{total} ({percent(passed, total)})", ""]
+    if comparison:
+        lines += [f"Baseline: {comparison['passed']}/{comparison['total']}", ""]
+
+    lines += ["| category | passed | total |", "| --- | --- | --- |"]
+    for name, score in results["categories"].items():
+        lines.append(f"| {name} | {score['passed']} | {score['total']} |")
+
+    got_worse = {case["id"] for case in comparison["got_worse"]} if comparison else set()
+    failed = [case for case in results["cases"] if not case["passed"]]
+    if failed:
+        lines += ["", "### Failed cases", ""]
+        if got_worse:
+            lines += ["In bold: passed in the baseline, fails now.", ""]
+        for case in failed:
+            name = f"{case['id']}: {case['title']}"
+            if case["id"] in got_worse:
+                name = f"**{name}**"
+            link = f" ([trace]({case['trace_url']}))" if case.get("trace_url") else ""
+            lines.append(f"- {name}{link}")
+            for check in case["failed_checks"]:
+                # one line, and escaped: a reason can quote the model's reply
+                reason = escape(" ".join(check["reason"].split()), quote=False)
+                lines.append(f"  - {check['check']}: {reason}")
+
+    with open(summary_file, "a") as file:
+        file.write("\n".join(lines) + "\n")

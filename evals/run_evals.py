@@ -59,8 +59,9 @@ sys.path.insert(0, str(ROOT))
 from checks import CODE_CHECKS, JUDGE_CHECKS
 from judge import judge
 from langchain_core.tracers.langchain import wait_for_all_tracers
-from langsmith import tracing_context
-from report import percent, write_html_report
+from langsmith import traceable, tracing_context
+from langsmith.run_helpers import get_current_run_tree
+from report import percent, write_github_summary, write_html_report
 from simulated_patient import is_done, next_message
 
 from repositories import user_approvals, users
@@ -125,6 +126,25 @@ def decide_as_front_desk(case: dict, approval, david) -> dict:
     return decide_approval(approval.id, "approve", None, None, david)
 
 
+def trace_url(tree) -> str | None:
+    """The link to this trace in LangSmith, or None when tracing is off."""
+    if tree is None:
+        return None
+    try:
+        return tree.get_url()  # asks LangSmith, so a problem there must not fail the case
+    except Exception as error:
+        print(f"no trace link: {error}")
+        return None
+
+
+# One trace per case: every turn and approval sits inside one "eval case" run.
+# The turns keep the patient's raw text (the SSN cases have an SSN in it), so LangSmith
+# only gets the case id going in and the replies coming out.
+@traceable(
+    name="eval case",
+    process_inputs=lambda inputs: {"case": inputs["case"]["id"]},
+    process_outputs=lambda run: {"replies": [turn["assistant"] for turn in run["turns"]]},
+)
 def run_case(case: dict) -> dict:
     """Run one case through the real app, end to end, and keep what the checks need.
 
@@ -133,6 +153,14 @@ def run_case(case: dict) -> dict:
     """
     # Every trace from this case gets these tags and metadata, so we can find it in LangSmith.
     with tracing_context(tags=["evals", case["category"]], metadata={"eval_case": case["id"]}):
+        tree = get_current_run_tree()  # None when tracing is off
+        if tree:
+            # tracing_context only labels the runs inside this one, so label this one too
+            tree.add_tags(["evals", case["category"]])
+            tree.add_metadata({"eval_case": case["id"]})
+        # kept on the case, not on `run`, so a case that crashes still has its link
+        case["trace_url"] = trace_url(tree)
+
         user = users.find_by_email(case["user"])
         if user is None:
             raise ValueError(f"unknown user {case['user']}")
@@ -254,6 +282,7 @@ def case_result(
         "judge_reason": judge_reason,
         "turns": turns,
         "first_message": case["message"],
+        "trace_url": case.get("trace_url"),  # set by run_case
     }
 
 
@@ -408,7 +437,7 @@ def run_in_parallel(cases: list[dict]) -> list[dict]:
 # 6. print the scorecard
 # 7. save the run as json
 # 8. save it as the baseline, or compare with the baseline
-# 9. write the HTML report and open it
+# 9. write the HTML report and open it (on GitHub: write the job summary instead)
 # 10. exit with code 1 if a case got worse than the baseline (fails CI)
 
 
@@ -481,7 +510,9 @@ def main() -> None:
     # 9. the HTML report, opened in the browser
     html_file = write_html_report(results, comparison)
     print(f"\nReport: {html_file}")
-    webbrowser.open(html_file.as_uri())
+    write_github_summary(results, comparison)  # only does something on GitHub
+    if not os.environ.get("CI"):  # GitHub sets CI=true, there is no browser there
+        webbrowser.open(html_file.as_uri())
 
     # 10. fail the run (exit code 1) if a case that passed in the baseline fails now,
     # so a CI pipeline stops before the change is merged

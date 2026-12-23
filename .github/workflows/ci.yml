@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push: # every branch
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# The jobs only need to read the code.
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    # A throwaway Postgres that lives only as long as the job. No Neon, no database secrets.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: clinic
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # config/database.py connects when it is imported, the tests never query it
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clinic
+      OPENAI_API_KEY: not-used
+      LANGSMITH_TRACING: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  evals:
+    needs: unit-tests
+    # for now the evals also run on every push. later, change this to:
+    # if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: clinic
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      # reseeds the Postgres service with db/setup.py, then runs every case
+      - run: uv run evals/run_evals.py
+        env:
+          EVALS_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clinic
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+          LANGSMITH_ENDPOINT: ${{ secrets.LANGSMITH_ENDPOINT }}
+          LANGSMITH_TRACING: "true"
+      - uses: actions/upload-artifact@v4
+        if: always() # also when the evals failed
+        with:
+          name: eval-report
+          path: evals/results/
