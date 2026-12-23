@@ -7,7 +7,7 @@ from langgraph.types import Command
 from config.database import checkpoint_conn
 from middleware import clinic_middlewares
 from models.clinic_user import ClinicContext, ClinicUser
-from prompts.prompts import SYSTEM_PROMPT
+from prompts.prompts import PROMPT_VERSION, SYSTEM_PROMPT
 from tools import clinic_tools
 from util.token_usage import get_token_usage
 from util.tool_calls import get_tool_calls
@@ -24,7 +24,8 @@ checkpointer = PostgresSaver(checkpoint_conn)
 checkpointer.setup()
 
 # One tool call at a time, so every pause has exactly one action for the front desk.
-model = init_chat_model("openai:gpt-5.4", model_kwargs={"parallel_tool_calls": False})
+MODEL_NAME = "gpt-5.4"
+model = init_chat_model(f"openai:{MODEL_NAME}", model_kwargs={"parallel_tool_calls": False})
 
 agent = create_agent(
     model=model,
@@ -33,7 +34,24 @@ agent = create_agent(
     middleware=clinic_middlewares,
     context_schema=ClinicContext,
     checkpointer=checkpointer,
+    name="clinic_agent",
 )
+
+
+def run_config(clinic_user: ClinicUser, thread_id: str) -> dict:
+    """The config ask() and resume() send, so every trace gets the same labels.
+
+    The metadata shows up in LangSmith. We send the user's id, never the email or name.
+    """
+    return {
+        "configurable": {"thread_id": thread_id},
+        "metadata": {
+            "thread_id": thread_id,  # LangSmith groups the chat's turns by this key
+            "user_id": clinic_user.profile.id,
+            "prompt_version": PROMPT_VERSION,
+            "model": MODEL_NAME,
+        },
+    }
 
 
 def build_result(result) -> dict:
@@ -85,7 +103,7 @@ def ask(question: str, clinic_user: ClinicUser, thread_id: str) -> dict:
     """
     result = agent.invoke(
         {"messages": [HumanMessage(question)]},
-        config={"configurable": {"thread_id": thread_id}},
+        config=run_config(clinic_user, thread_id),
         context=ClinicContext(user=clinic_user),
         # this context is available to the agent through the execution context,
         # and can be used in the middleware to customize the agent's behavior based on the user
@@ -106,7 +124,7 @@ def resume(decision: dict, clinic_user: ClinicUser, thread_id: str) -> dict:
     # 2. The agent resumes the same chat with the new information.
     result = agent.invoke(
         Command(resume={"decisions": [decision]}),
-        config={"configurable": {"thread_id": thread_id}},
+        config=run_config(clinic_user, thread_id),
         context=ClinicContext(user=clinic_user),
         version="v2",
     )

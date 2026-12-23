@@ -22,6 +22,7 @@ judge_agent = create_agent(
     model="openai:gpt-4.1-mini",
     system_prompt=EVAL_JUDGE_PROMPT,
     response_format=EvalVerdict,
+    name="eval_judge",
 )
 
 

@@ -37,6 +37,7 @@ def next_message(persona: str, conversation: list[dict]) -> str:
     patient = create_agent(
         model="openai:gpt-4.1-mini",
         system_prompt=SIMULATED_PATIENT_PROMPT.format(persona=persona),
+        name="simulated_patient",
     )
 
     messages = []

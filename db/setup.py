@@ -72,7 +72,7 @@ DOCTORS = [
 SLOT = timedelta(minutes=30)
 # (start, end) of each block of the clinic day, clinic time
 DAY_BLOCKS = [(time(9, 0), time(12, 0)), (time(13, 0), time(17, 0))]
-CALENDAR_DAYS = 14
+CALENDAR_DAYS = 40  # about 6 weeks of open slots from the day you run setup
 
 
 def hash_password(password: str) -> str:
@@ -81,7 +81,7 @@ def hash_password(password: str) -> str:
 
 
 def clinic_weekdays(today: date) -> list[date]:
-    """Weekdays in the 14 days after `today` (tomorrow .. today + 14)."""
+    """Weekdays in the CALENDAR_DAYS days after `today` (tomorrow .. today + CALENDAR_DAYS)."""
     days = (today + timedelta(days=n) for n in range(1, CALENDAR_DAYS + 1))
     return [d for d in days if d.weekday() < 5]
 

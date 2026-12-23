@@ -1,4 +1,6 @@
 from langchain.chat_models import init_chat_model
+from langsmith import traceable
+from langsmith.run_helpers import get_current_run_tree
 
 from agents.clinic_agent import ask
 from models.clinic_user import ClinicUser
@@ -12,22 +14,35 @@ STILL_WAITING_REPLY = (
 )
 
 
-def generate_title(question: str) -> str:
+def generate_title(question: str, thread_id: str) -> str:
     """Ask the LLM for a short title (3 to 6 words) for a chat that starts with this question."""
     prompt = (
         "Write a title of 3 to 6 words for a clinic chat that starts with this "
         "patient message. Reply with only the title, no quotes and no full stop.\n\n"
         f"Patient message: {question}"
     )
-    return title_model.invoke(prompt).content.strip().strip('"').rstrip(".")
+    reply = title_model.invoke(
+        prompt, config={"run_name": "chat title", "metadata": {"thread_id": thread_id}}
+    )
+    return reply.content.strip().strip('"').rstrip(".")
 
 
+# process_inputs: LangSmith keeps only the thread_id. The question is not redacted yet
+# and clinic_user has the email and date of birth, so neither goes to LangSmith.
+@traceable(name="clinic turn", process_inputs=lambda inputs: {"thread_id": inputs["thread_id"]})
 def ask_and_save(question: str, clinic_user: ClinicUser, thread_id: str) -> dict:
     """Ask the agent and save the chat.
 
     Returns {"reply": ..., "tool_calls": [...], "intent": ..., "judge_reason": ...,
     "rejected_response": ..., "new_response": ..., "waiting_for_approval": ...}.
     """
+    # The Threads tab in LangSmith groups the turns of a chat by thread_id.
+    run_tree = get_current_run_tree()  # None when tracing is off
+    if run_tree:
+        run_tree.add_metadata(
+            {"thread_id": thread_id, "user_id": clinic_user.profile.id}
+        )
+
     # 0. Hide any social security number first, so it is never saved
     # and never reaches the judge, the agent or the title model.
     question = redact(question)
@@ -77,7 +92,7 @@ def ask_and_save(question: str, clinic_user: ClinicUser, thread_id: str) -> dict
     # 5. Only the first answer of a chat needs a title, and only if the agent ran.
     # The judge's fixed replies have no token counts, so 0 means the agent never ran.
     if chat.title is None and result["input_tokens"] > 0:
-        chat_title = generate_title(question)
+        chat_title = generate_title(question, thread_id)
         user_chats.save_title(chat.id, chat_title, user_id)
 
     return {

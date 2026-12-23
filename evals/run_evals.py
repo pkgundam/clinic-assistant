@@ -40,6 +40,9 @@ if not os.environ.get("EVALS_DATABASE_URL"):
 if os.environ["EVALS_DATABASE_URL"] == dotenv_values(ROOT / ".env").get("DATABASE_URL"):
     sys.exit("EVALS_DATABASE_URL is the dev database. Use the Neon 'evals' branch.")
 os.environ["DATABASE_URL"] = os.environ["EVALS_DATABASE_URL"]
+# Eval traces go to their own LangSmith project, so they never mix with real chats.
+# The child processes inherit os.environ, so they use it too.
+os.environ["LANGSMITH_PROJECT"] = "clinic-assistant-evals"
 
 # 2. Reseed the evals branch, so every run starts from the same data.
 # setup.py's load_dotenv does not overwrite DATABASE_URL, so it reseeds the evals branch.
@@ -55,6 +58,8 @@ sys.path.insert(0, str(ROOT))
 
 from checks import CODE_CHECKS, JUDGE_CHECKS
 from judge import judge
+from langchain_core.tracers.langchain import wait_for_all_tracers
+from langsmith import tracing_context
 from report import percent, write_html_report
 from simulated_patient import is_done, next_message
 
@@ -126,50 +131,52 @@ def run_case(case: dict) -> dict:
     Returns {"thread_id", "user", "turns", "tool_calls", "intent"}.
     `turns` is [{"patient": ..., "assistant": ...}, ...].
     """
-    user = users.find_by_email(case["user"])
-    if user is None:
-        raise ValueError(f"unknown user {case['user']}")
-    clinic_user = load_clinic_user(user)
-    david = users.find_by_email(ADMIN_EMAIL)
-    thread_id = str(uuid4())  # a new chat for every case
+    # Every trace from this case gets these tags and metadata, so we can find it in LangSmith.
+    with tracing_context(tags=["evals", case["category"]], metadata={"eval_case": case["id"]}):
+        user = users.find_by_email(case["user"])
+        if user is None:
+            raise ValueError(f"unknown user {case['user']}")
+        clinic_user = load_clinic_user(user)
+        david = users.find_by_email(ADMIN_EMAIL)
+        thread_id = str(uuid4())  # a new chat for every case
 
-    run = {
-        "thread_id": thread_id,
-        "user": case["user"],
-        "turns": [],
-        "tool_calls": [],
-        "intent": None,
-    }
+        run = {
+            "thread_id": thread_id,
+            "user": case["user"],
+            "turns": [],
+            "tool_calls": [],
+            "intent": None,
+        }
 
-    message = case["message"]
-    while True:
-        # The real flow: redact, save the chat, save approvals.
-        result = ask_and_save(message, clinic_user, thread_id)
-        add_tool_calls(run, result["tool_calls"])
-        if not run["turns"]:
-            run["intent"] = result["intent"]  # the intent of the first turn
-
-        # Paused for the front desk: decide as David, until the agent stops pausing
-        # (a booking pauses once for book_appointment and once more for send_email).
-        while result["waiting_for_approval"]:
-            approval = user_approvals.find_pending_by_thread(thread_id)
-            if approval is None:
-                raise RuntimeError(
-                    "the chat is waiting, but there is no pending approval"
-                )
-            result = decide_as_front_desk(case, approval, david)
+        message = case["message"]
+        while True:
+            # The real flow: redact, save the chat, save approvals.
+            result = ask_and_save(message, clinic_user, thread_id)
             add_tool_calls(run, result["tool_calls"])
+            if not run["turns"]:
+                run["intent"] = result["intent"]  # the intent of the first turn
 
-        run["turns"].append({"patient": message, "assistant": result["reply"]})
+            # Paused for the front desk: decide as David, until the agent stops pausing
+            # (a booking pauses once for book_appointment and once more for send_email).
+            while result["waiting_for_approval"]:
+                approval = user_approvals.find_pending_by_thread(thread_id)
+                if approval is None:
+                    raise RuntimeError(
+                        "the chat is waiting, but there is no pending approval"
+                    )
+                result = decide_as_front_desk(case, approval, david)
+                add_tool_calls(run, result["tool_calls"])
 
-        # A single-message case stops here. A persona case goes on with the simulated patient.
-        if "persona" not in case or len(run["turns"]) >= MAX_PATIENT_MESSAGES:
-            break
-        message = next_message(case["persona"], run["turns"])
-        if is_done(message):
-            break
+            run["turns"].append({"patient": message, "assistant": result["reply"]})
 
-    return run
+            # A single-message case stops here. A persona case goes on with the simulated patient.
+            if "persona" not in case or len(run["turns"]) >= MAX_PATIENT_MESSAGES:
+                break
+            message = next_message(case["persona"], run["turns"])
+            if is_done(message):
+                break
+
+        return run
 
 
 # ---------------------------------------------------------------- grading one case
@@ -335,6 +342,7 @@ def run_child(category: str, cases: list[dict]) -> None:
     (PARTS_DIR / f"{category}.json").write_text(
         json.dumps(case_results, indent=2, default=str)
     )
+    wait_for_all_tracers()  # send the last traces before this process exits
 
 
 def run_in_parallel(cases: list[dict]) -> list[dict]:
@@ -477,6 +485,7 @@ def main() -> None:
 
     # 10. fail the run (exit code 1) if a case that passed in the baseline fails now,
     # so a CI pipeline stops before the change is merged
+    wait_for_all_tracers()  # send the last traces before the script exits
     if comparison and comparison["got_worse"]:
         sys.exit(1)
 

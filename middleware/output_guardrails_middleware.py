@@ -79,10 +79,13 @@ judge = create_agent(
     model="openai:gpt-4.1-mini",
     system_prompt=OUTPUT_GUARD_PROMPT,
     response_format=OutputCheck,
+    name="output_judge",
 )
 
 # The rewriter fixes a reply that failed the check.
-rewriter = create_agent(model="openai:gpt-4.1-mini", system_prompt=REWRITE_PROMPT)
+rewriter = create_agent(
+    model="openai:gpt-4.1-mini", system_prompt=REWRITE_PROMPT, name="output_rewriter"
+)
 
 
 def check_actions(reply: str, messages: list) -> list[str]:

@@ -62,6 +62,7 @@ guard = create_agent(
     model="openai:gpt-4.1-mini",
     system_prompt=INPUT_GUARD_PROMPT,
     response_format=InputCheck,
+    name="input_guard",
 )
 
 

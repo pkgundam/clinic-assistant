@@ -1,3 +1,6 @@
+from langsmith import traceable
+from langsmith.run_helpers import get_current_run_tree
+
 from agents.clinic_agent import resume
 from config.clinic import clinic_time
 from models.user import User
@@ -82,6 +85,14 @@ def list_pending() -> list[dict]:
     return approvals
 
 
+# process_inputs keeps out args, reason and admin (the admin is a user row with an email).
+@traceable(
+    name="front desk decision",
+    process_inputs=lambda inputs: {
+        "approval_id": inputs["approval_id"],
+        "decision": inputs["decision"],
+    },
+)
 def decide_approval(
     approval_id: int, decision: str, args: dict | None, reason: str | None, admin: User
 ) -> dict:
@@ -94,6 +105,10 @@ def decide_approval(
     approval = user_approvals.find_by_id(approval_id)
     if approval is None:
         raise ApprovalNotFound()
+
+    run_tree = get_current_run_tree()  # None when tracing is off
+    if run_tree:
+        run_tree.add_metadata({"thread_id": approval.thread_id})
 
     # 1. the decision in LangChain's format
     edited_args = None

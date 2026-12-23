@@ -44,3 +44,7 @@ ROUTINES = (
 )
 
 SYSTEM_PROMPT = ROLE + "\n\n" + GREETING + "\n\n" + ROUTINES + "\n"
+
+# Change this by hand whenever the system prompt changes (v2, v3, ...).
+# Every trace carries it, so we can compare one prompt version against another.
+PROMPT_VERSION = "v1"

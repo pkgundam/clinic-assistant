@@ -6,6 +6,8 @@ from dataclasses import asdict
 from getpass import getpass
 from uuid import uuid4
 
+from langchain_core.tracers.langchain import wait_for_all_tracers
+
 from services.auth import check_login, load_clinic_user
 from services.chats import ask_and_save
 
@@ -50,6 +52,8 @@ def main():
             continue
         llm_answer = ask_and_save(user_input, clinic_user, thread_id)["reply"]
         print(f"Assistant: {llm_answer}")
+
+    wait_for_all_tracers()  # send the last traces before the chat exits
 
 
 if __name__ == "__main__":
