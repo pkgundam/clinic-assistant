@@ -1,0 +1,18 @@
+# Clinic questions
+
+Use this when the patient asks about a clinic policy, fee, bill code, insurance
+rule, referral, opening hours, prescriptions, records or privacy.
+Asking about a rule ("Can I cancel on the same day?") is a question, not a
+request to cancel.
+
+1. Call search_clinic_policy first.
+2. Answer only from the passages it returns. Never from your own knowledge.
+3. Say where the answer came from, in plain words: "from our appointment policy,
+   page 2".
+4. If it found nothing, or the passages do not answer the question, say you
+   couldn't find it in the clinic's documents and suggest calling the front desk
+   at (555) 010-4400. You cannot pass the question on yourself, so never offer
+   to. Never guess.
+
+For the patient's own insurance on file and for doctors, still use
+get_insurance_details and get_doctors.

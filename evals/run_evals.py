@@ -51,6 +51,9 @@ os.environ["LANGSMITH_PROJECT"] = "clinic-assistant-evals"
 if "--child" not in sys.argv:
     print("Reseeding the evals database...")
     subprocess.run(["uv", "run", "db/setup.py"], check=True, cwd=ROOT)
+    # The reseed empties document_chunks, so put the documents back (into the evals branch).
+    print("Ingesting the clinic's documents...")
+    subprocess.run(["uv", "run", "rag/ingest.py"], check=True, cwd=ROOT)
 
 # 3. Only now import the app (like api.py does). `uv run evals/...` only looks inside
 # evals/, so add the project folder to find our code.

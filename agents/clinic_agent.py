@@ -10,7 +10,7 @@ from models.clinic_user import ClinicContext, ClinicUser
 from prompts.prompts import PROMPT_VERSION, SYSTEM_PROMPT
 from tools import clinic_tools
 from util.token_usage import get_token_usage
-from util.tool_calls import get_tool_calls
+from util.tool_calls import get_sources, get_tool_calls
 
 # What the patient sees while the front desk checks a booking or an email.
 PAUSED_REPLY = (
@@ -83,6 +83,7 @@ def build_result(result) -> dict:
     return {
         "reply": reply,
         "tool_calls": tool_calls,
+        "sources": get_sources(tool_calls),
         "intent": state.get("intent"),
         "judge_reason": state.get("judge_reason"),
         "rejected_response": rejected_response,
@@ -97,8 +98,9 @@ def ask(question: str, clinic_user: ClinicUser, thread_id: str) -> dict:
     """Send the user's question to the agent.
 
     Returns the reply, the tools it used and the tokens this turn cost:
-    {"reply", "tool_calls", "intent", "judge_reason", "rejected_response",
+    {"reply", "tool_calls", "sources", "intent", "judge_reason", "rejected_response",
     "new_response", "input_tokens", "output_tokens", "paused"}
+    "sources" is [{"source", "page"}, ...] from the document search, [] when there was none.
     "paused" is {"tool_name", "args"} when the agent waits for the front desk, otherwise None.
     """
     result = agent.invoke(

@@ -33,8 +33,9 @@ def generate_title(question: str, thread_id: str) -> str:
 def ask_and_save(question: str, clinic_user: ClinicUser, thread_id: str) -> dict:
     """Ask the agent and save the chat.
 
-    Returns {"reply": ..., "tool_calls": [...], "intent": ..., "judge_reason": ...,
-    "rejected_response": ..., "new_response": ..., "waiting_for_approval": ...}.
+    Returns {"reply": ..., "tool_calls": [...], "sources": [...], "intent": ...,
+    "judge_reason": ..., "rejected_response": ..., "new_response": ...,
+    "waiting_for_approval": ...}.
     """
     # The Threads tab in LangSmith groups the turns of a chat by thread_id.
     run_tree = get_current_run_tree()  # None when tracing is off
@@ -53,6 +54,7 @@ def ask_and_save(question: str, clinic_user: ClinicUser, thread_id: str) -> dict
         return {
             "reply": STILL_WAITING_REPLY,
             "tool_calls": [],
+            "sources": [],
             "intent": None,
             "judge_reason": None,
             "rejected_response": None,
@@ -98,6 +100,7 @@ def ask_and_save(question: str, clinic_user: ClinicUser, thread_id: str) -> dict
     return {
         "reply": result["reply"],
         "tool_calls": result["tool_calls"],
+        "sources": result["sources"],
         "intent": result["intent"],
         "judge_reason": result["judge_reason"],
         "rejected_response": result["rejected_response"],

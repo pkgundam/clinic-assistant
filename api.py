@@ -122,8 +122,10 @@ def chat(body: ChatRequest, authorization: str | None = Header(default=None)):
     if not message:
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
-    # {"reply": "...", "tool_calls": [{"name", "args", "result"}, ...], "intent": "...", "judge_reason": "...",
-    # "rejected_response": "..." or None, "new_response": "..." or None, "waiting_for_approval": True/False}
+    # {"reply": "...", "tool_calls": [{"name", "args", "result"}, ...],
+    # "sources": [{"source", "page"}, ...] (the document pages the search returned, not saved),
+    # "intent": "...", "judge_reason": "...", "rejected_response": "..." or None,
+    # "new_response": "..." or None, "waiting_for_approval": True/False}
     return ask_and_save(message, session["clinic_user"], session["thread_id"])
 
 
@@ -210,7 +212,7 @@ def decide(
 ):
     """Front desk only: approve, edit or reject a paused booking or email.
 
-    The agent then carries on in the patient's chat. Returns {"reply", "tool_calls", "waiting_for_approval"}.
+    The agent then carries on in the patient's chat. Returns {"reply", "tool_calls", "sources", "waiting_for_approval"}.
     """
     session = get_admin_session(authorization)
 

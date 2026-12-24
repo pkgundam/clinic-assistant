@@ -100,7 +100,7 @@ def decide_approval(
 
     `decision` is "approve", "edit" or "reject". Edit needs `args` (only the fields
     that change), reject needs `reason`.
-    Returns {"reply": ..., "tool_calls": [...], "waiting_for_approval": ...}.
+    Returns {"reply": ..., "tool_calls": [...], "sources": [...], "waiting_for_approval": ...}.
     """
     approval = user_approvals.find_by_id(approval_id)
     if approval is None:
@@ -173,5 +173,6 @@ def decide_approval(
         "reply": result["reply"],
         # the tools that ran after the decision, like book_appointment and send_email
         "tool_calls": result["tool_calls"],
+        "sources": result["sources"],
         "waiting_for_approval": result["paused"] is not None,
     }

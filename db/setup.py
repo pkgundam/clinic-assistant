@@ -36,6 +36,7 @@ TABLES = [
     "user_notes",
     "user_visits",
     "sent_emails",
+    "document_chunks",  # empty after setup, rag/ingest.py fills it
 ]
 
 # Made-up password for the seeded patients, for demos only. Only its bcrypt hash is stored.

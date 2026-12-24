@@ -1,3 +1,5 @@
+import re
+
 from langchain.agents import AgentState, create_agent
 from langchain.agents.middleware import after_agent
 from langchain.messages import AIMessage, HumanMessage, ToolMessage
@@ -21,29 +23,43 @@ LIMIT_REPLY = (
     "Sorry, I wasn't able to finish that. Please try again, or ask our staff for help."
 )
 
-# What a reply can claim: tool name -> (what it claims, the phrases that claim it).
-# If the reply says one of the phrases, that tool must have succeeded in this turn.
+# The patient's own appointment, then "is" or "has been". Words can come in between,
+# like "Your appointment with Dr. Rao on Friday is ...".
+OWN_APPOINTMENT = (
+    r"\b(?:(?:your|this|that) (?:appointment|booking|visit)|apt-\d+)\b"
+    r"[^!?\n]{0,80}?\b(?:is|has been) (?:now |successfully )?"
+)
+
+# What a reply can claim: tool name -> (what it claims, the patterns that claim it).
+# If the reply matches one of the patterns, that tool must have succeeded in this turn.
 ACTION_CLAIMS = {
     "book_appointment": (
         "the appointment was booked",
         [
-            "is booked",
-            "you're booked",
-            "you are booked",
-            "has been booked",
-            "i've booked",
-            "i booked",
+            OWN_APPOINTMENT + "booked",
+            r"\bthe (?:appointment|booking) has been (?:successfully )?booked",
+            r"\bhas been booked for you",
+            r"\byou(?:'re| are) (?:now )?booked",
+            r"\bi(?:'ve)? booked",
         ],
     ),
     "cancel_appointment": (
         "the appointment was cancelled",
-        ["is cancelled", "has been cancelled", "i've cancelled", "i cancelled"],
+        [
+            OWN_APPOINTMENT + "cancelled",
+            r"\bthe (?:appointment|booking) has been (?:successfully )?cancelled",
+            r"\bhas been cancelled for you",
+            r"\bi(?:'ve)? cancelled",
+        ],
     ),
     "send_email": (
         "an email was sent",
-        ["email sent", "i've sent", "i sent", "i've emailed", "i emailed"],
+        [r"email sent", r"\bi've sent", r"\bi sent", r"\bi've emailed", r"\bi emailed"],
     ),
 }
+
+# "If your appointment is cancelled late, there is a fee" explains a rule, it claims nothing.
+RULE_WORDS = r"\b(?:if|once|when|whenever|unless|until|after|before|whether)\b"
 
 # The name of every tool the agent has.
 TOOL_NAMES = [tool.name for tool in clinic_tools]
@@ -88,6 +104,17 @@ rewriter = create_agent(
 )
 
 
+def claims_action(text: str, patterns: list[str]) -> bool:
+    """True when the text says it happened, not just what happens "if" or "when" it does."""
+    for pattern in patterns:
+        for match in re.finditer(pattern, text):
+            # the words before the match, back to the last punctuation mark
+            lead_in = re.split(r"[.!?,;:\n]", text[: match.start()])[-1]
+            if not re.search(RULE_WORDS, lead_in):
+                return True
+    return False
+
+
 def check_actions(reply: str, messages: list) -> list[str]:
     """Plain code, no model: does the reply claim an action that did not really happen?
 
@@ -110,9 +137,8 @@ def check_actions(reply: str, messages: list) -> list[str]:
     text = reply.lower().replace("’", "'")
 
     problems = []
-    for tool_name, (claim, phrases) in ACTION_CLAIMS.items():
-        says_it_happened = any(phrase in text for phrase in phrases)
-        if says_it_happened and tool_name not in succeeded:
+    for tool_name, (claim, patterns) in ACTION_CLAIMS.items():
+        if claims_action(text, patterns) and tool_name not in succeeded:
             problems.append(f"it says {claim}, but {tool_name} did not succeed")
     return problems
 

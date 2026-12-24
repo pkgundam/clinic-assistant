@@ -19,6 +19,7 @@ from tools.memory_tools import (
     save_user_preference,
 )
 from tools.notification_tools import send_email
+from tools.policy_tools import search_clinic_policy
 from tools.utility_tools import get_current_datetime
 from tools.visit_tools import get_past_visits, get_past_visits_by_id
 
@@ -49,6 +50,8 @@ clinic_tools = [
     cancel_appointment,
     # notifications
     send_email,
+    # clinic documents (RAG)
+    search_clinic_policy,
     # admin
     get_all_bookings,
 ]

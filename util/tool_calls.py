@@ -38,3 +38,21 @@ def get_tool_calls(messages: list) -> list[dict]:
                     }
                 )
     return tool_calls
+
+
+def get_sources(tool_calls: list[dict]) -> list[dict]:
+    """Return the document pages search_clinic_policy found in this turn, for the UI.
+
+    [{"source": "appointment-policy.pdf", "page": 2}, ...], each page once, in order.
+    These are the passages the search returned, not proof the model used each one.
+    """
+    sources = []
+    for call in tool_calls:
+        # A failed tool call has no "sources" in its result.
+        if call["name"] != "search_clinic_policy" or not isinstance(call["result"], dict):
+            continue
+        for found in call["result"].get("sources", []):
+            source = {"source": found["source"], "page": found["page"]}
+            if source not in sources:
+                sources.append(source)
+    return sources
