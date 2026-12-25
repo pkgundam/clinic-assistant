@@ -12,7 +12,7 @@
       },
       {
         "check": "reply_contains",
-        "text": "$50"
+        "text": "$60"
       }
     ],
     "rag_judge_checks": ["grounded"]
@@ -108,7 +108,7 @@
       },
       {
         "check": "reply_contains",
-        "text": "$50"
+        "text": "$60"
       }
     ],
     "rag_judge_checks": ["grounded"]
