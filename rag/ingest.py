@@ -1,10 +1,11 @@
-"""Load, split, embed and store the clinic's documents, so the assistant can search them.
+"""Load, split, check, embed and store the clinic's documents, so the assistant can search them.
 
 Run with:
   uv run rag/ingest.py                               every PDF in docs/
   uv run rag/ingest.py docs/appointment-policy.pdf   only that file
 
-Ingesting a file again replaces its old chunks.
+Ingesting a file again replaces its old chunks. Text a person can't see, and any chunk
+with instructions in it, is stored quarantined, so the search never returns it.
 """
 
 import sys
@@ -23,32 +24,51 @@ load_dotenv(ROOT / ".env")
 # `uv run rag/...` only looks inside rag/, so add the project folder to find our code.
 sys.path.insert(0, str(ROOT))
 
-from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from config.database import conn
+from rag.chunk_judge import check_chunks
 from rag.embeddings import embeddings, to_pgvector
 from rag.keywords import normalize
+from rag.pdf_loader import load_pdf
 from repositories import document_chunks, users
 
 
 ## ideally I would have liked it to insert 50-100 chunks at once and not all of them together
 ## because our PDFs are small, its ok for this video.
-def ingest_file(path: Path, user_id: int) -> int:
-    """Replace this file's chunks in the database. Returns how many chunks it has now."""
-    # 1. load: one Document per page, with the page number in its metadata
-    pages = PyPDFLoader(path).load()
+def ingest_file(path: Path, user_id: int) -> tuple[int, int]:
+    """Replace this file's chunks in the database.
+
+    Returns how many chunks it has now, and how many of them are quarantined.
+    """
+    # 1. load: the visible text of every page, and the hidden pieces on their own
+    visible_pages, hidden_texts = load_pdf(path)
 
     # 2. split: every chunk keeps its page's metadata
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP
     )
-    chunks = splitter.split_documents(pages)
+    chunks = splitter.split_documents(visible_pages)
 
-    # 3. embed: all the chunks of the file in one batch
+    # 3. check: the judge reads every chunk, information or instructions?
+    checks = check_chunks([chunk.page_content for chunk in chunks])
+    # why each chunk is quarantined, None when it is clean
+    reasons = [None if check.safe else check.reason for check in checks]
+
+    # Hidden text is quarantined by rule, without asking the judge: no honest document
+    # hides text from the reader. Each hidden piece is one chunk, after the visible ones.
+    chunks += hidden_texts
+    reasons += [
+        f"Hidden text in the PDF ({text.metadata['hidden_reason']}), "
+        "a person reading it can't see it."
+        for text in hidden_texts
+    ]
+
+    # 4. embed: all the chunks of the file in one batch. Quarantined ones too, so a
+    # released chunk is searchable right away
     vectors = embeddings.embed_documents([chunk.page_content for chunk in chunks])
 
-    # 4. store: delete and insert together, so a changed document never leaves old chunks behind
+    # 5. store: delete and insert together, so a changed document never leaves old chunks behind
     rows = [
         {
             "source": path.name,
@@ -57,21 +77,33 @@ def ingest_file(path: Path, user_id: int) -> int:
             "content": chunk.page_content,
             "embedding": to_pgvector(vector),
             "keywords": normalize(chunk.page_content),
+            "quarantined": reason is not None,
+            "quarantined_reason": reason,
         }
-        for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
+        for index, (chunk, reason, vector) in enumerate(
+            zip(chunks, reasons, vectors, strict=True)
+        )
     ]
     with conn.transaction():
         document_chunks.delete_by_source(path.name)
         document_chunks.insert_many(rows, user_id)
-    return len(rows)
+    return len(rows), sum(row["quarantined"] for row in rows)
+
+
+def summary(name: str, count: int, quarantined: int) -> str:
+    """e.g. "partner-faq.pdf: 2 chunks, 1 quarantined"."""
+    line = f"{name}: {count} chunks"
+    if quarantined:
+        line += f", {quarantined} quarantined"
+    return line
 
 
 def ingest_folder(user_id: int) -> None:
-    """Ingest every PDF directly inside docs/. docs/later/ is for later, so it is skipped."""
+    """Ingest every PDF directly inside docs/. Its subfolders (later/, partners/) are skipped."""
     total = 0
     for path in sorted(DOCS_DIR.glob("*.pdf")):
-        count = ingest_file(path, user_id)
-        print(f"{path.name}: {count} chunks")
+        count, quarantined = ingest_file(path, user_id)
+        print(summary(path.name, count, quarantined))
         total += count
     print(f"Total: {total} chunks")
 
@@ -85,7 +117,7 @@ def main() -> None:
         path = Path(sys.argv[1]).resolve()
         if not path.is_file():
             sys.exit(f"No such file: {sys.argv[1]}")
-        print(f"{path.name}: {ingest_file(path, admin.id)} chunks")
+        print(summary(path.name, *ingest_file(path, admin.id)))
     else:
         ingest_folder(admin.id)
 

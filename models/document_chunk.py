@@ -11,6 +11,8 @@ class DocumentChunk:
     content: str
     embedding: str  # without the pgvector python package, Postgres gives the vector back as text
     keywords: str  # Postgres gives the tsvector back as text
+    quarantined: bool  # True: the search skips it
+    quarantined_reason: str | None  # the judge's reason, None when clean
     created_at: datetime
     created_by: int
     updated_at: datetime

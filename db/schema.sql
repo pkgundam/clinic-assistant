@@ -326,6 +326,8 @@ create table document_chunks (
     content         text not null,            -- the chunk's text
     embedding       vector(1536) not null,    -- text-embedding-3-small gives 1536 numbers
     keywords        tsvector,                 -- the chunk's words, for keyword search
+    quarantined     boolean not null default false,  -- true: the search skips it
+    quarantined_reason text,                  -- the judge's reason, null when clean
     created_at      timestamptz not null default now(),
     created_by      bigint not null references users (id),
     updated_at      timestamptz not null default now(),

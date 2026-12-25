@@ -8,15 +8,18 @@ def delete_by_source(source: str) -> int:
 
 
 def insert_many(rows: list[dict], user_id: int) -> None:
-    """Save chunks. Each row has source, page, chunk_index, content, embedding (as text)
-    and keywords (normalized text, Postgres turns it into a tsvector).
+    """Save chunks. Each row has source, page, chunk_index, content, embedding (as text),
+    keywords (normalized text, Postgres turns it into a tsvector), quarantined and
+    quarantined_reason.
     """
     with conn.cursor() as cur:
         cur.executemany(
             "insert into document_chunks "
-            "(source, page, chunk_index, content, embedding, keywords, created_by, updated_by) "
+            "(source, page, chunk_index, content, embedding, keywords, "
+            " quarantined, quarantined_reason, created_by, updated_by) "
             "values (%(source)s, %(page)s, %(chunk_index)s, %(content)s, %(embedding)s, "
-            "        to_tsvector('english', %(keywords)s), %(user_id)s, %(user_id)s)",
+            "        to_tsvector('english', %(keywords)s), "
+            "        %(quarantined)s, %(quarantined_reason)s, %(user_id)s, %(user_id)s)",
             [{**row, "user_id": user_id} for row in rows],
         )
 
@@ -28,7 +31,7 @@ def search_by_meaning(question_vector: str, k: int) -> list[ChunkMatch]:
     """
     rows = conn.execute(
         "select id, source, page, content, 1 - (embedding <=> %s::vector) as score "
-        "from document_chunks where not void_sw "
+        "from document_chunks where not void_sw and not quarantined "
         "order by embedding <=> %s::vector limit %s",
         (question_vector, question_vector, k),
     ).fetchall()
@@ -43,11 +46,46 @@ def search_by_keywords(words: str, k: int) -> list[ChunkMatch]:
     rows = conn.execute(
         "select id, source, page, content, ts_rank(keywords, query) as score "
         "from document_chunks, websearch_to_tsquery('english', %s) as query "
-        "where not void_sw and keywords @@ query "
+        "where not void_sw and not quarantined and keywords @@ query "
         "order by score desc limit %s",
         (words, k),
     ).fetchall()
     return [ChunkMatch(**row) for row in rows]
+
+
+def list_quarantined() -> list[dict]:
+    """The chunks the front desk still has to decide, newest first."""
+    return conn.execute(
+        "select id, source, page, content, quarantined_reason, created_at "
+        "from document_chunks where quarantined and not void_sw "
+        "order by created_at desc, id"
+    ).fetchall()
+
+
+def release(chunk_id: int, user_id: int) -> bool:
+    """Put a quarantined chunk back into the search.
+
+    Returns False if there is no quarantined chunk with this id.
+    """
+    cursor = conn.execute(
+        "update document_chunks set quarantined = false, updated_by = %s, updated_at = now() "
+        "where id = %s and quarantined and not void_sw",
+        (user_id, chunk_id),
+    )
+    return cursor.rowcount == 1
+
+
+def reject(chunk_id: int, user_id: int) -> bool:
+    """Remove a quarantined chunk for good (void_sw).
+
+    Returns False if there is no quarantined chunk with this id.
+    """
+    cursor = conn.execute(
+        "update document_chunks set void_sw = true, updated_by = %s, updated_at = now() "
+        "where id = %s and quarantined and not void_sw",
+        (user_id, chunk_id),
+    )
+    return cursor.rowcount == 1
 
 
 def count_by_source() -> list[dict]:

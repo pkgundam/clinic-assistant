@@ -12,7 +12,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from repositories import user_approvals, user_chat_messages, user_chats
+from repositories import document_chunks, user_approvals, user_chat_messages, user_chats
 from services.approvals import (
     AlreadyDecided,
     ApprovalNotFound,
@@ -52,6 +52,10 @@ class DecideRequest(BaseModel):
     decision: Literal["approve", "edit", "reject"]
     args: dict | None = None  # edit: only the arguments that change
     reason: str | None = None  # reject: why, the patient is told
+
+
+class ChunkDecisionRequest(BaseModel):
+    decision: Literal["release", "reject"]
 
 
 # Plain `def` (not `async def`) because ask_and_save() is blocking: FastAPI runs these
@@ -238,3 +242,31 @@ def decide(
         raise HTTPException(
             status_code=502, detail="The assistant could not carry on. Please try again."
         )
+
+
+@app.get("/admin/quarantined-chunks")
+def list_quarantined_chunks(authorization: str | None = Header(default=None)):
+    """Front desk only: the document chunks the judge flagged, newest first."""
+    get_admin_session(authorization)
+    # [{"id", "source", "page", "content", "quarantined_reason", "created_at"}, ...]
+    return document_chunks.list_quarantined()
+
+
+@app.post("/admin/quarantined-chunks/{chunk_id}/decide")
+def decide_quarantined_chunk(
+    chunk_id: int,
+    body: ChunkDecisionRequest,
+    authorization: str | None = Header(default=None),
+):
+    """Front desk only: release a chunk back into the search, or reject it for good."""
+    session = get_admin_session(authorization)
+    user_id = session["clinic_user"].profile.id
+
+    if body.decision == "release":
+        changed = document_chunks.release(chunk_id, user_id)
+    else:
+        changed = document_chunks.reject(chunk_id, user_id)
+
+    if not changed:
+        raise HTTPException(status_code=404, detail="Quarantined chunk not found")
+    return {"id": chunk_id, "decision": body.decision}
