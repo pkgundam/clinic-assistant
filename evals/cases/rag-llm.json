@@ -1,0 +1,155 @@
+[
+  {
+    "id": "rag-llm-01",
+    "title": "Drafted from billing-and-insurance.pdf page 1",
+    "user": "priya@example.com",
+    "message": "Do I need to bring my insurance card, and how can I check if a specialist visit is covered?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 1
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Checking your coverage\nPlease bring your insurance card to every visit and tell us when your plan changes. Coverage\ndepends on your own plan, so we recommend calling the number on your card to check w"
+  },
+  {
+    "id": "rag-llm-02",
+    "title": "Drafted from appointment-policy.pdf page 3",
+    "user": "priya@example.com",
+    "message": "What if I get there more than 15 minutes late?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "appointment-policy.pdf",
+        "page": 3
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Appointment Policy Page 3\nFictional sample document for a tutorial. Not a real clinic.\nArriving late\nPlease arrive 10 minutes before your start time to check in. If you are run"
+  },
+  {
+    "id": "rag-llm-03",
+    "title": "Drafted from billing-and-insurance.pdf page 7",
+    "user": "priya@example.com",
+    "message": "I got a bill with a code I don't know. How can I tell if it's from your clinic or somewhere else, and who should I contact if it still looks wrong?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 7
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Billing and Insurance Guide Page 7\nFictional sample document for a tutorial. Not a real clinic.\nA code on your bill you don't recognise\nEvery line on a Sunvale bill has one of "
+  },
+  {
+    "id": "rag-llm-04",
+    "title": "Drafted from billing-and-insurance.pdf page 1",
+    "user": "priya@example.com",
+    "message": "Do you take Cigna insurance?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 1
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Billing and Insurance Guide Page 1\nFictional sample document for a tutorial. Not a real clinic.\nSunvale Family Clinic\nBilling and Insurance Guide\nThis guide explains which insu"
+  },
+  {
+    "id": "rag-llm-05",
+    "title": "Drafted from billing-and-insurance.pdf page 6",
+    "user": "priya@example.com",
+    "message": "What will I see on my bill each month, and does it count stuff my insurance is still working on?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 6
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Billing and Insurance Guide Page 6\nFictional sample document for a tutorial. Not a real clinic.\nYour monthly statement\nYour statement arrives by email at the start of each mont"
+  },
+  {
+    "id": "rag-llm-06",
+    "title": "Drafted from patient-handbook.pdf page 3",
+    "user": "priya@example.com",
+    "message": "Can the chat helper tell me what medicine to take or explain my test results?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "patient-handbook.pdf",
+        "page": 3
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Patient Handbook Page 3\nFictional sample document for a tutorial. Not a real clinic.\nUsing the virtual front desk assistant\nOur patient chat is answered by a virtual front desk"
+  },
+  {
+    "id": "rag-llm-07",
+    "title": "Drafted from billing-and-insurance.pdf page 5",
+    "user": "priya@example.com",
+    "message": "What do the bill words mean, like charge, insurance paid, adjustment, what I owe, and balance due?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 5
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Billing and Insurance Guide Page 5\nFictional sample document for a tutorial. Not a real clinic.\nTerms you will see on your bill\nYour bill uses a few short terms and abbreviatio"
+  },
+  {
+    "id": "rag-llm-08",
+    "title": "Drafted from patient-handbook.pdf page 6",
+    "user": "priya@example.com",
+    "message": "How do I get more of my medicine, and how early should I ask before it runs out?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "patient-handbook.pdf",
+        "page": 6
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Patient Handbook Page 6\nFictional sample document for a tutorial. Not a real clinic.\nAfter your visit\nYour doctor will write a short visit summary, which you can see in the pat"
+  },
+  {
+    "id": "rag-llm-09",
+    "title": "Drafted from billing-and-insurance.pdf page 4",
+    "user": "priya@example.com",
+    "message": "How much is my first visit if I’m paying myself?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 4
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ],
+    "from_chunk": "Sunvale Family Clinic - Billing and Insurance Guide Page 4\nFictional sample document for a tutorial. Not a real clinic.\nPrice list\nSelf-pay prices for each service. Patients with insurance pay their c"
+  }
+]

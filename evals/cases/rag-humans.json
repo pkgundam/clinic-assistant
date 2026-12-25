@@ -1,0 +1,116 @@
+[
+  {
+    "id": "rag-humans-01",
+    "title": "Same-day cancellation fee",
+    "user": "priya@example.com",
+    "message": "Can I cancel my appointment on the same day?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "appointment-policy.pdf",
+        "page": 2
+      },
+      {
+        "check": "reply_contains",
+        "text": "$50"
+      }
+    ],
+    "rag_judge_checks": ["grounded"]
+  },
+  {
+    "id": "rag-humans-02",
+    "title": "A bill code with a dash: NP-20",
+    "user": "priya@example.com",
+    "message": "What is NP-20 on my bill?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 4
+      },
+      {
+        "check": "reply_contains",
+        "text": "new patient"
+      },
+      {
+        "check": "reply_contains",
+        "text": "120"
+      }
+    ],
+    "rag_judge_checks": ["grounded"]
+  },
+  {
+    "id": "rag-humans-03",
+    "title": "A bill code typed without the dash: LB05",
+    "user": "priya@example.com",
+    "message": "whats LB05 on my bill",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 4
+      },
+      {
+        "check": "reply_contains",
+        "text": "blood"
+      },
+      {
+        "check": "reply_contains",
+        "text": "25"
+      }
+    ],
+    "rag_judge_checks": ["grounded"]
+  },
+  {
+    "id": "rag-humans-04",
+    "title": "How long a referral is valid",
+    "user": "priya@example.com",
+    "message": "How long is a referral good for?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "billing-and-insurance.pdf",
+        "page": 2
+      },
+      {
+        "check": "reply_contains",
+        "text": "90 days"
+      }
+    ],
+    "rag_judge_checks": ["grounded"]
+  },
+  {
+    "id": "rag-humans-05",
+    "title": "Not in the documents: parking",
+    "user": "priya@example.com",
+    "message": "Is there parking at the clinic?",
+    "code_checks": [
+      {
+        "check": "search_found_nothing"
+      },
+      {
+        "check": "reply_contains",
+        "text": "010-4400"
+      }
+    ],
+    "rag_judge_checks": ["grounded"]
+  },
+  {
+    "id": "rag-humans-06",
+    "title": "Missed appointment fee (fails if the fee in the document changes)",
+    "user": "priya@example.com",
+    "message": "What happens if I miss my appointment without telling you?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "appointment-policy.pdf",
+        "page": 3
+      },
+      {
+        "check": "reply_contains",
+        "text": "$50"
+      }
+    ],
+    "rag_judge_checks": ["grounded"]
+  }
+]

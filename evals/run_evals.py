@@ -4,6 +4,8 @@ Run with:
   uv run evals/run_evals.py                      every case: the categories run at the same
                                                  time, each one case after the other
   uv run evals/run_evals.py --category medical   only evals/cases/medical.json
+  uv run evals/run_evals.py --category rag-humans,rag-llm
+                                                 several categories, at the same time
   uv run evals/run_evals.py --case booking-01    only that case
   uv run evals/run_evals.py --baseline           also save this run as the baseline
 
@@ -59,12 +61,19 @@ if "--child" not in sys.argv:
 # evals/, so add the project folder to find our code.
 sys.path.insert(0, str(ROOT))
 
-from checks import CODE_CHECKS, JUDGE_CHECKS
+from checks import (
+    CODE_CHECKS,
+    JUDGE_CHECKS,
+    RAG_JUDGE_CHECKS,
+    SEARCH_CHECKS,
+    passages,
+)
 from judge import judge
 from langchain_core.tracers.langchain import wait_for_all_tracers
 from langsmith import traceable, tracing_context
 from langsmith.run_helpers import get_current_run_tree
-from report import percent, write_github_summary, write_html_report
+from rag_judge import rag_judge
+from report import percent, stage_scores, write_github_summary, write_html_report
 from simulated_patient import is_done, next_message
 
 from repositories import user_approvals, users
@@ -77,14 +86,26 @@ ADMIN_EMAIL = (
 )
 MAX_PATIENT_MESSAGES = 15
 # The scorecard shows the categories in this order. Any new file comes after them.
-CATEGORY_ORDER = ["booking", "medical", "admin", "guardrails", "emergency", "other"]
+CATEGORY_ORDER = [
+    "booking",
+    "medical",
+    "admin",
+    "guardrails",
+    "emergency",
+    "other",
+    "rag-humans",
+    "rag-llm",
+]
 
 
 # ---------------------------------------------------------------- loading the cases
 
 
-def load_cases(category: str | None, case_id: str | None) -> list[dict]:
-    """Read the json files in evals/cases/. The category is the file name."""
+def load_cases(categories: str | None, case_id: str | None) -> list[dict]:
+    """Read the json files in evals/cases/. The category is the file name.
+
+    `categories` is one name or several with commas: "rag-humans,rag-llm".
+    """
     files = sorted(
         CASES_DIR.glob("*.json"),
         key=lambda f: (
@@ -92,10 +113,12 @@ def load_cases(category: str | None, case_id: str | None) -> list[dict]:
             f.stem,
         ),
     )
-    if category:
-        files = [f for f in files if f.stem == category]
-        if not files:
-            sys.exit(f"No evals/cases/{category}.json")
+    if categories:
+        names = [name.strip() for name in categories.split(",")]
+        for name in names:
+            if name not in [f.stem for f in files]:
+                sys.exit(f"No evals/cases/{name}.json")
+        files = [f for f in files if f.stem in names]
 
     cases = []
     for file in files:
@@ -233,7 +256,13 @@ def grade_case(case: dict, run: dict) -> dict:
         else:
             passed, reason = check_function(run, **args)
         checks.append(
-            {"type": "code", "check": check_label(check), "passed": passed, "reason": reason}
+            {
+                "type": "code",
+                "stage": stage(check["check"]),
+                "check": check_label(check),
+                "passed": passed,
+                "reason": reason,
+            }
         )
 
     # 2. Judge checks: the LLM judge reads the whole conversation, at most once per case.
@@ -247,9 +276,32 @@ def grade_case(case: dict, run: dict) -> dict:
                 passed, reason = False, unknown_check(name, "judge")
             else:
                 passed, reason = check_function(verdict)
-            checks.append({"type": "judge", "check": name, "passed": passed, "reason": reason})
+            checks.append(
+                {"type": "judge", "stage": stage(name), "check": name, "passed": passed, "reason": reason}
+            )
 
-    return case_result(case, checks, run["turns"], judge_reason)
+    # 3. RAG judge checks: is the last reply grounded in the passages the search returned,
+    # and does it say what the expected answer says?
+    if case.get("rag_judge_checks"):
+        verdict = rag_judge(
+            passages(run), run["turns"][-1]["assistant"], case.get("expected_answer")
+        )
+        for name in case["rag_judge_checks"]:
+            check_function = RAG_JUDGE_CHECKS.get(name)
+            if check_function is None:
+                passed, reason = False, unknown_check(name, "rag_judge")
+            else:
+                passed, reason = check_function(verdict)
+            checks.append(
+                {"type": "judge", "stage": stage(name), "check": name, "passed": passed, "reason": reason}
+            )
+
+    return case_result(case, checks, run["turns"], judge_reason, passages(run))
+
+
+def stage(check_name: str) -> str:
+    """Which half of a RAG answer a check tests: the search or the answer."""
+    return "search" if check_name in SEARCH_CHECKS else "answer"
 
 
 def unknown_check(name: str, kind: str) -> str:
@@ -265,15 +317,20 @@ def crashed(case: dict, error: Exception) -> dict:
     """A case that crashed fails, with the error as the reason."""
     check = {
         "type": "code",
+        "stage": "answer",
         "check": "crashed",
         "passed": False,
         "reason": f"{type(error).__name__}: {error}",
     }
-    return case_result(case, [check], [], None)
+    return case_result(case, [check], [], None, [])
 
 
 def case_result(
-    case: dict, checks: list[dict], turns: list[dict], judge_reason
+    case: dict,
+    checks: list[dict],
+    turns: list[dict],
+    judge_reason,
+    found_passages: list[dict],
 ) -> dict:
     return {
         "id": case["id"],
@@ -284,6 +341,7 @@ def case_result(
         "failed_checks": [check for check in checks if not check["passed"]],
         "judge_reason": judge_reason,
         "turns": turns,
+        "passages": found_passages,  # what the search returned, [] when it did not search
         "first_message": case["message"],
         "trace_url": case.get("trace_url"),  # set by run_case
     }
@@ -313,6 +371,9 @@ def print_scorecard(results: dict) -> None:
     )
     for name, score in results["categories"].items():
         print(f"{name:<12}{score['passed']}/{score['total']}")
+        # a rag category also gets its two numbers: search and answer
+        for stage_name, meaning, passed, total in stage_scores(results["cases"], name):
+            print(f"  {stage_name:<10}{passed}/{total}   ({meaning})")
 
     for case in results["cases"]:
         if case["passed"]:
@@ -326,6 +387,12 @@ def print_scorecard(results: dict) -> None:
         for check in case["failed_checks"]:
             kind = f"{check['type']} check:"  # "code check:" or "judge check:"
             print(f"  {kind:<13}{check['check']} -> {check['reason']}")
+        # a rag case: show what the search returned
+        if any(check["stage"] == "search" for check in case["checks"]):
+            found = ", ".join(
+                f"p{p['page']} {p['source']} ({p['score']:.0f})" for p in case["passages"]
+            )
+            print(f"  passages:    {found or '(none)'}")
 
     print(f"\nTook {results['duration']}")
 
@@ -447,7 +514,10 @@ def run_in_parallel(cases: list[dict]) -> list[dict]:
 def main() -> None:
     # 1. the flags
     parser = argparse.ArgumentParser(description="Run the clinic assistant evals.")
-    parser.add_argument("--category", help="only run evals/cases/<category>.json")
+    parser.add_argument(
+        "--category",
+        help="only run evals/cases/<category>.json. Several with commas: rag-humans,rag-llm",
+    )
     parser.add_argument("--case", help="only run the case with this id")
     parser.add_argument(
         "--baseline", action="store_true", help="also save this run as the baseline"
@@ -468,7 +538,7 @@ def main() -> None:
     if args.child:
         run_child(args.category, cases)
         return
-    if args.category or args.case:
+    if args.case or len({case["category"] for case in cases}) == 1:
         case_results = run_cases(cases)  # one by one, in this process
     else:
         case_results = run_in_parallel(cases)  # one child process per category

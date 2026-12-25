@@ -88,6 +88,17 @@ def reject(chunk_id: int, user_id: int) -> bool:
     return cursor.rowcount == 1
 
 
+def list_for_evals() -> list[dict]:
+    """Every chunk the search can return: [{"source", "page", "content"}, ...].
+
+    The order is the same after every ingest, so a seed picks the same chunks.
+    """
+    return conn.execute(
+        "select source, page, content from document_chunks "
+        "where not void_sw and not quarantined order by source, chunk_index"
+    ).fetchall()
+
+
 def count_by_source() -> list[dict]:
     """[{"source", "count"}, ...], only for printing what is in the table."""
     return conn.execute(

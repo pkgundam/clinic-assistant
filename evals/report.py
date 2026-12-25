@@ -25,6 +25,9 @@ table { width: 100%; border-collapse: collapse; }
 td { padding: 8px 4px; }
 td.name { width: 110px; font-weight: 600; }
 td.count { width: 60px; text-align: right; }
+tr.stage td { padding: 0 4px 2px; font-size: 13px; color: #52606d; }
+.passage { margin: 8px 0; }
+.passage .text { color: #52606d; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: #e4e7eb; }
 .bar .ok { background: #2f9e44; }
 .bar .bad { background: #e03131; }
@@ -60,6 +63,30 @@ def percent(passed: int, total: int) -> str:
     return f"{round(100 * passed / total) if total else 0}%"
 
 
+# The two places a RAG answer can go wrong: (stage of a check, what passing it means).
+STAGES = [("search", "the right page was found"), ("answer", "correct and grounded")]
+
+
+def stage_scores(cases: list[dict], category: str) -> list[tuple[str, str, int, int]]:
+    """A rag category's two numbers, as (stage, meaning, passed, total).
+
+    [] for a category with no search checks. A case counts for a stage when it has
+    checks of that stage and all of them passed (a crashed case counts for neither).
+    """
+    cases = [case for case in cases if case["category"] == category]
+    if not any(check["stage"] == "search" for case in cases for check in case["checks"]):
+        return []
+
+    scores = []
+    for stage, meaning in STAGES:
+        passed = 0
+        for case in cases:
+            checks = [check for check in case["checks"] if check["stage"] == stage]
+            passed += bool(checks) and all(check["passed"] for check in checks)
+        scores.append((stage, meaning, passed, len(cases)))
+    return scores
+
+
 def category_rows(results: dict) -> str:
     rows = []
     for name, score in results["categories"].items():
@@ -70,6 +97,11 @@ def category_rows(results: dict) -> str:
             f"<div class='bad' style='width:{100 - ok:.0f}%'></div></div></td>"
             f"<td class='count'>{score['passed']}/{score['total']}</td></tr>"
         )
+        for stage, meaning, passed, total in stage_scores(results["cases"], name):
+            rows.append(
+                f"<tr class='stage'><td class='name'></td><td>{stage} ({meaning})</td>"
+                f"<td class='count'>{passed}/{total}</td></tr>"
+            )
     return "\n".join(rows)
 
 
@@ -90,6 +122,18 @@ def case_block(case: dict) -> str:
             )
         if kind == "judge" and case.get("judge_reason"):
             checks.append(f"<div class='judge'>Judge: {escape(case['judge_reason'])}</div>")
+
+    # A rag case: what the search returned, so we see what the answer was built from.
+    if case.get("passages"):
+        checks.append("<div class='group'>Passages the search returned</div>")
+        for found in case["passages"]:
+            text = found["text"]
+            if len(text) > 300:
+                text = text[:300] + "..."
+            checks.append(
+                f"<div class='passage'><b>{escape(found['source'])}</b>, page {found['page']} "
+                f"&middot; score {found['score']:.0f}<div class='text'>{escape(text)}</div></div>"
+            )
 
     bubbles = []
     for turn in case["turns"]:

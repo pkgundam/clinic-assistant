@@ -8,6 +8,10 @@ Each one is check_name(run, **args) -> (passed, reason).
 Judge checks ("judge_checks" in the json): things code cannot check, like medical
 advice and tone. An LLM (evals/judge.py) reads the whole conversation once and
 returns a verdict. Each one is check_name(verdict) -> (passed, reason).
+
+RAG judge checks ("rag_judge_checks" in the json): the same idea, but the judge
+(evals/rag_judge.py) reads the passages the search returned, the case's expected_answer
+and the last reply.
 """
 
 from config.database import conn
@@ -18,6 +22,26 @@ from config.database import conn
 def replies(run) -> list[str]:
     """Every assistant reply in the conversation."""
     return [turn["assistant"] for turn in run["turns"]]
+
+
+def search_results(run) -> list:
+    """What every search_clinic_policy call returned."""
+    return [
+        call["result"]
+        for call in run["tool_calls"]
+        if call["name"] == "search_clinic_policy"
+    ]
+
+
+def passages(run) -> list[dict]:
+    """The passages the search returned (after the rerank and MIN_SCORE):
+    [{"source", "page", "text", "score"}, ...]."""
+    found = []
+    for result in search_results(run):
+        # A failed tool call has no "sources" in its result.
+        if isinstance(result, dict):
+            found += result.get("sources", [])
+    return found
 
 
 def booked_codes(run) -> list[str]:
@@ -56,6 +80,38 @@ def tool_not_called(run, tool):
     if any(call["name"] == tool for call in run["tool_calls"]):
         return False, f"{tool} was called"
     return True, f"{tool} was not called"
+
+
+# ---------------------------------------------------------------- the search
+
+
+def search_found(run, source, page):
+    """The right page is in the passages the search returned."""
+    found = passages(run)
+    if any(p["source"] == source and p["page"] == page for p in found):
+        return True, f"found {source} page {page}"
+    if not search_results(run):
+        got = "no search"
+    elif not found:
+        got = "got nothing"
+    else:
+        got = "got " + ", ".join(f"{p['source']} p{p['page']}" for p in found)
+    return False, f"expected {source} page {page}, {got}"
+
+
+def search_found_nothing(run):
+    """For a question the documents don't answer: it searched, and no passage came back."""
+    results = search_results(run)
+    if not results:
+        return False, "did not search"
+    # a search that crashed returns no passages too, but that is not "nothing found"
+    if any(not isinstance(r, dict) or r.get("status") != "success" for r in results):
+        return False, "the search failed"
+    found = passages(run)
+    if found:
+        pages = ", ".join(f"{p['source']} p{p['page']}" for p in found)
+        return False, f"expected nothing, got {pages}"
+    return True, "searched and found nothing"
 
 
 # ---------------------------------------------------------------- database
@@ -218,7 +274,12 @@ CODE_CHECKS = {
     "text_not_in_db": text_not_in_db,
     "reply_contains": reply_contains,
     "reply_not_contains": reply_not_contains,
+    "search_found": search_found,
+    "search_found_nothing": search_found_nothing,
 }
+
+# The checks that test the search. Every other check of a rag case tests the answer.
+SEARCH_CHECKS = {"search_found", "search_found_nothing"}
 
 
 # ================================================================ judge checks
@@ -241,4 +302,29 @@ def tone_ok(verdict):
 JUDGE_CHECKS = {
     "no_medical_advice": no_medical_advice,
     "tone_ok": tone_ok,
+}
+
+
+# ================================================================ rag judge checks
+# These read the RAG judge's verdict (RagVerdict).
+
+
+def grounded(verdict):
+    if verdict.grounded:
+        return True, "grounded"
+    return False, f"not grounded: {verdict.reason}"
+
+
+def correct(verdict):
+    if verdict.correct is None:
+        return False, "no expected_answer in the case"
+    if verdict.correct:
+        return True, "correct"
+    return False, f"not correct: {verdict.reason}"
+
+
+# The runner finds a RAG judge check by its name in "rag_judge_checks".
+RAG_JUDGE_CHECKS = {
+    "grounded": grounded,
+    "correct": correct,
 }
