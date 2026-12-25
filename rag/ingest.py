@@ -28,6 +28,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from config.database import conn
 from rag.embeddings import embeddings, to_pgvector
+from rag.keywords import normalize
 from repositories import document_chunks, users
 
 
@@ -55,6 +56,7 @@ def ingest_file(path: Path, user_id: int) -> int:
             "chunk_index": index,
             "content": chunk.page_content,
             "embedding": to_pgvector(vector),
+            "keywords": normalize(chunk.page_content),
         }
         for index, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
     ]

@@ -325,6 +325,7 @@ create table document_chunks (
     chunk_index     int  not null,            -- the chunk's position in the file, starting at 0
     content         text not null,            -- the chunk's text
     embedding       vector(1536) not null,    -- text-embedding-3-small gives 1536 numbers
+    keywords        tsvector,                 -- the chunk's words, for keyword search
     created_at      timestamptz not null default now(),
     created_by      bigint not null references users (id),
     updated_at      timestamptz not null default now(),
@@ -337,6 +338,8 @@ create index document_chunks_source_idx on document_chunks (source);
 -- vector_cosine_ops: we compare vectors by cosine distance (the <=> operator).
 create index document_chunks_embedding_idx on document_chunks
     using hnsw (embedding vector_cosine_ops);
+-- GIN: the index for full-text search, so keyword search stays fast with many rows.
+create index document_chunks_keywords_idx on document_chunks using gin (keywords);
 
 -- ---------------------------------------------------------------- updated_at triggers
 create trigger users_set_updated_at             before update on users             for each row execute function set_updated_at();

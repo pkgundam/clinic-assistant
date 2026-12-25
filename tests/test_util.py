@@ -3,7 +3,7 @@ from langchain.messages import AIMessage, HumanMessage, ToolMessage
 
 from util.redact import redact
 from util.token_usage import get_token_usage
-from util.tool_calls import get_sources, get_tool_calls
+from util.tool_calls import get_search_steps, get_sources, get_tool_calls
 
 # ---------------------------------------------------------------- redact
 
@@ -79,7 +79,7 @@ def test_get_tool_calls_pairs_each_call_with_its_result():
 
 
 def search_call(*pages):
-    sources = [{"source": "a.pdf", "page": page, "text": "...", "similarity": 0.5} for page in pages]
+    sources = [{"source": "a.pdf", "page": page, "text": "...", "score": 80} for page in pages]
     return {"name": "search_clinic_policy", "args": {}, "result": {"sources": sources}}
 
 
@@ -102,3 +102,40 @@ def test_get_sources_is_empty_without_a_successful_search():
     ]
 
     assert get_sources(calls) == []
+
+
+# ---------------------------------------------------------------- search steps
+
+
+def tool_message(name, artifact=None):
+    return ToolMessage("{}", name=name, tool_call_id="call-1", artifact=artifact)
+
+
+def test_get_search_steps_takes_the_artifact_of_every_search_in_order():
+    messages = [
+        HumanMessage("what is NP-20?"),
+        tool_message("search_clinic_policy", {"question": "first"}),
+        tool_message("search_clinic_policy", {"question": "second"}),
+    ]
+
+    assert get_search_steps(messages) == [{"question": "first"}, {"question": "second"}]
+
+
+def test_get_search_steps_skips_other_tools_and_failed_searches():
+    messages = [
+        HumanMessage("who can look at my knee?"),
+        tool_message("get_doctors", {"question": "not a search"}),
+        tool_message("search_clinic_policy"),  # it failed, so it has no artifact
+    ]
+
+    assert get_search_steps(messages) == []
+
+
+def test_get_search_steps_only_looks_at_this_turn():
+    messages = [
+        HumanMessage("what is NP-20?"),
+        tool_message("search_clinic_policy", {"question": "earlier"}),
+        HumanMessage("can I book for my knee?"),
+    ]
+
+    assert get_search_steps(messages) == []

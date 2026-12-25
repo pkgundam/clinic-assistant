@@ -8,27 +8,44 @@ def delete_by_source(source: str) -> int:
 
 
 def insert_many(rows: list[dict], user_id: int) -> None:
-    """Save chunks. Each row has source, page, chunk_index, content and embedding (as text)."""
+    """Save chunks. Each row has source, page, chunk_index, content, embedding (as text)
+    and keywords (normalized text, Postgres turns it into a tsvector).
+    """
     with conn.cursor() as cur:
         cur.executemany(
             "insert into document_chunks "
-            "(source, page, chunk_index, content, embedding, created_by, updated_by) "
+            "(source, page, chunk_index, content, embedding, keywords, created_by, updated_by) "
             "values (%(source)s, %(page)s, %(chunk_index)s, %(content)s, %(embedding)s, "
-            "        %(user_id)s, %(user_id)s)",
+            "        to_tsvector('english', %(keywords)s), %(user_id)s, %(user_id)s)",
             [{**row, "user_id": user_id} for row in rows],
         )
 
 
-def search(question_vector: str, k: int = 3) -> list[ChunkMatch]:
+def search_by_meaning(question_vector: str, k: int) -> list[ChunkMatch]:
     """Return the k chunks closest to the question, the closest first.
 
     <=> is pgvector's cosine distance. 1 - distance = similarity, higher is closer.
     """
     rows = conn.execute(
-        "select source, page, content, 1 - (embedding <=> %s::vector) as similarity "
+        "select id, source, page, content, 1 - (embedding <=> %s::vector) as score "
         "from document_chunks where not void_sw "
         "order by embedding <=> %s::vector limit %s",
         (question_vector, question_vector, k),
+    ).fetchall()
+    return [ChunkMatch(**row) for row in rows]
+
+
+def search_by_keywords(words: str, k: int) -> list[ChunkMatch]:
+    """Return the k chunks that match the words best, the best first.
+
+    @@ means "matches". ts_rank is higher when the chunk has more of the words.
+    """
+    rows = conn.execute(
+        "select id, source, page, content, ts_rank(keywords, query) as score "
+        "from document_chunks, websearch_to_tsquery('english', %s) as query "
+        "where not void_sw and keywords @@ query "
+        "order by score desc limit %s",
+        (words, k),
     ).fetchall()
     return [ChunkMatch(**row) for row in rows]
 

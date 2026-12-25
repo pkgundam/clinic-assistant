@@ -10,6 +10,7 @@ class DocumentChunk:
     chunk_index: int
     content: str
     embedding: str  # without the pgvector python package, Postgres gives the vector back as text
+    keywords: str  # Postgres gives the tsvector back as text
     created_at: datetime
     created_by: int
     updated_at: datetime
@@ -19,9 +20,14 @@ class DocumentChunk:
 
 @dataclass
 class ChunkMatch:
-    """One search result. It has no embedding: a search only needs how close the chunk is."""
+    """One search result. It has no embedding: a search only needs how good the match is.
 
+    Each search step fills score with its own number, higher is better:
+    semantic = similarity (0 to 1), keyword = ts_rank, rrf = fused score, reranker = 0-100.
+    """
+
+    id: int
     source: str
     page: int
     content: str
-    similarity: float
+    score: float
