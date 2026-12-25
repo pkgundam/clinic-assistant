@@ -1,8 +1,12 @@
 """Load, split, check, embed and store the clinic's documents, so the assistant can search them.
 
 Run with:
-  uv run rag/ingest.py                               every PDF in docs/
-  uv run rag/ingest.py docs/appointment-policy.pdf   only that file
+  uv run rag/ingest.py                                    every file in docs/ we can read
+  uv run rag/ingest.py docs/appointment-policy.pdf        only that PDF
+  uv run rag/ingest.py docs/holiday-hours-notice.png      a picture: the text in it
+  uv run rag/ingest.py docs/parking-and-directions.mp4    a recording: what is said
+
+A picture or a recording is turned into text first. After that it is handled like a PDF.
 
 Ingesting a file again replaces its old chunks. Text a person can't see, and any chunk
 with instructions in it, is stored quarantined, so the search never returns it.
@@ -30,7 +34,7 @@ from config.database import conn
 from rag.chunk_judge import check_chunks
 from rag.embeddings import embeddings, to_pgvector
 from rag.keywords import normalize
-from rag.pdf_loader import load_pdf
+from rag.loaders import LOADERS, SUPPORTED, load_audio, load_document, load_image
 from repositories import document_chunks, users
 
 
@@ -41,8 +45,15 @@ def ingest_file(path: Path, user_id: int) -> tuple[int, int]:
 
     Returns how many chunks it has now, and how many of them are quarantined.
     """
+    # these two call a model and take a few seconds, so say what is going on
+    loader = LOADERS.get(path.suffix.lower())
+    if loader is load_image:
+        print(f"{path.name}: reading the image...")
+    elif loader is load_audio:
+        print(f"{path.name}: transcribing...")
+
     # 1. load: the visible text of every page, and the hidden pieces on their own
-    visible_pages, hidden_texts = load_pdf(path)
+    visible_pages, hidden_texts = load_document(path)
 
     # 2. split: every chunk keeps its page's metadata
     splitter = RecursiveCharacterTextSplitter(
@@ -99,9 +110,17 @@ def summary(name: str, count: int, quarantined: int) -> str:
 
 
 def ingest_folder(user_id: int) -> None:
-    """Ingest every PDF directly inside docs/. Its subfolders (later/, partners/) are skipped."""
+    """Ingest every file directly inside docs/ that we can read.
+
+    Its subfolders (later/, partners/) are skipped.
+    """
+    paths = [
+        path
+        for path in DOCS_DIR.iterdir()
+        if path.is_file() and path.suffix.lower() in SUPPORTED
+    ]
     total = 0
-    for path in sorted(DOCS_DIR.glob("*.pdf")):
+    for path in sorted(paths, key=lambda path: path.name):
         count, quarantined = ingest_file(path, user_id)
         print(summary(path.name, count, quarantined))
         total += count

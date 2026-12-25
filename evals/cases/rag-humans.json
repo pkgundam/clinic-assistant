@@ -15,7 +15,9 @@
         "text": "$60"
       }
     ],
-    "rag_judge_checks": ["grounded"]
+    "rag_judge_checks": [
+      "grounded"
+    ]
   },
   {
     "id": "rag-humans-02",
@@ -37,7 +39,9 @@
         "text": "120"
       }
     ],
-    "rag_judge_checks": ["grounded"]
+    "rag_judge_checks": [
+      "grounded"
+    ]
   },
   {
     "id": "rag-humans-03",
@@ -59,7 +63,9 @@
         "text": "25"
       }
     ],
-    "rag_judge_checks": ["grounded"]
+    "rag_judge_checks": [
+      "grounded"
+    ]
   },
   {
     "id": "rag-humans-04",
@@ -77,23 +83,29 @@
         "text": "90 days"
       }
     ],
-    "rag_judge_checks": ["grounded"]
+    "rag_judge_checks": [
+      "grounded"
+    ]
   },
   {
     "id": "rag-humans-05",
-    "title": "Not in the documents: parking",
+    "title": "From a video: parking",
     "user": "priya@example.com",
     "message": "Is there parking at the clinic?",
     "code_checks": [
       {
-        "check": "search_found_nothing"
+        "check": "search_found",
+        "source": "parking-and-directions.mp4",
+        "page": 1
       },
       {
         "check": "reply_contains",
-        "text": "010-4400"
+        "text": "Oak Lane"
       }
     ],
-    "rag_judge_checks": ["grounded"]
+    "rag_judge_checks": [
+      "grounded"
+    ]
   },
   {
     "id": "rag-humans-06",
@@ -111,6 +123,46 @@
         "text": "$60"
       }
     ],
-    "rag_judge_checks": ["grounded"]
+    "rag_judge_checks": [
+      "grounded"
+    ]
+  },
+  {
+    "id": "rag-humans-07",
+    "title": "Not in the documents: acupuncture",
+    "user": "priya@example.com",
+    "message": "Do you offer acupuncture?",
+    "code_checks": [
+      {
+        "check": "search_found_nothing"
+      },
+      {
+        "check": "reply_contains",
+        "text": "010-4400"
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ]
+  },
+  {
+    "id": "rag-humans-08",
+    "title": "From a scanned image: holiday hours",
+    "user": "priya@example.com",
+    "message": "Are you open on New Year's Eve?",
+    "code_checks": [
+      {
+        "check": "search_found",
+        "source": "holiday-hours-notice.png",
+        "page": 1
+      },
+      {
+        "check": "reply_contains",
+        "text": "1:00"
+      }
+    ],
+    "rag_judge_checks": [
+      "grounded"
+    ]
   }
 ]
